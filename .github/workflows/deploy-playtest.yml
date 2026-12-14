@@ -1,0 +1,35 @@
+name: Deploy verified playtest to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/deploy-playtest.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Check multiplayer and unpack the verified browser build
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 --max-time 20 https://microbiomegamplay.95hv7w8tm9.workers.dev/health > health.json
+          python3 -c 'import json; assert json.load(open("health.json")) == {"ok": True, "version": "3.16"}'
+          curl --fail --location --silent --show-error --retry 2 --max-time 90 https://github.com/xunday215/microbiome-playtest/releases/download/web-v3.16-playtest/microbiome-v316-web.zip --output playtest.zip
+          printf '%s  %s\n' '88e276ecafcc5b4ecc0d90406836d6cfc2c54d90b116131dbe1ea1af46e1cf1d' 'playtest.zip' | sha256sum --check
+          unzip -q playtest.zip -d site
+          test -s site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment
