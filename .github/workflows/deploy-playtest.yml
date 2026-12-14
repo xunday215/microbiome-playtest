@@ -22,6 +22,29 @@ jobs:
           printf '%s  %s\n' '88e276ecafcc5b4ecc0d90406836d6cfc2c54d90b116131dbe1ea1af46e1cf1d' 'playtest.zip' | sha256sum --check
           unzip -q playtest.zip -d site
           test -s site/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          def patch(file, changes):
+              path=Path('site') / file
+              text=path.read_text(encoding='utf8')
+              for old,new in changes:
+                  if text.count(old)!=1: raise ValueError('Unexpected v3.16 patch input: '+old[:72])
+                  text=text.replace(old,new,1)
+              path.write_text(text,encoding='utf8')
+          patch('onboarding.js',[
+              ("'選 1 張 +3 手牌 → 新增配置':'再選 1 張 +3 手牌 → 新增配置'", "'選 1 張適合你的手牌 → 新增配置':'選另一個欄位的手牌 → 新增配置'"),
+              ('function trainingRecommendation(){','function trainingConfigChoice(c,p){return configKinds.includes(c.kind)&&c.kind!==training.firstKind&&valid(c,p);}\nfunction trainingRecommendation(){'),
+              ('c=p.hand.filter(c=>configKinds.includes(c.kind)&&(!t.firstKind||c.kind!==t.firstKind)&&c.power===3)[0]', 'c=trainingView(g=>{const p=g.players[0];return p.hand.filter(c=>trainingConfigChoice(c,p)).sort((a,b)=>power(b,p)-power(a,p))[0];})'),
+              ('ok=configKinds.includes(c.kind)&&replaceId===undefined&&c.power===3&&(!t.firstKind||c.kind!==t.firstKind);','ok=replaceId===undefined&&trainingView(g=>trainingConfigChoice(c,g.players[0]));'),
+          ])
+          patch('language.js',[
+              ('選 1 張 +3 手牌|Choose a +3 card','選 1 張適合你的手牌|Choose a compatible card'),
+              ('再選 1 張 +3 手牌|Choose another +3 card','選另一個欄位的手牌|Choose a card for a different lane'),
+          ])
+          patch('index.html', [(f'src="{n}.js"',f'src="{n}.js?v=316-tutorial1"') for n in ('onboarding','language')])
+          PY
+          node --check site/onboarding.js
+          node --check site/language.js
       - uses: actions/upload-pages-artifact@v4
         with:
           name: github-pages-${{ github.run_attempt }}
